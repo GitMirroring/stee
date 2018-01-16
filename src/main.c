@@ -333,8 +333,8 @@ int main(int argc, char **argv)
 	else
 	{
 		printf("Opening files in write mode\n");
-		ifile = fopen(ifilename_str, "a+");
-		ofile = fopen(ofilename_str, "w");
+		ifile = fopen(ifilename_str, "w+");
+		ofile = fopen(ofilename_str, "w+");
 	}
 	//timestamp!
 	fprintf(ifile, "Timestamp!\n");

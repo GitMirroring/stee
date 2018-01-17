@@ -30,6 +30,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <getopt.h>
 #include <unistd.h>
 #include <termios.h>
@@ -38,6 +39,9 @@
 #include <fcntl.h>
 
 speed_t ispeed, ospeed;
+FILE *ifile, *ofile;
+	
+
 
 enum ports
 {
@@ -177,7 +181,8 @@ set_serial_speed(int serial_port, char *speed_str)
 	}
 }
 
-int open_serial_device(const char* serial_str, speed_t speed)
+int
+open_serial_device(const char* serial_str, speed_t speed)
 {
 	int serial_device;
 	char mensaje_error[75];
@@ -189,23 +194,44 @@ int open_serial_device(const char* serial_str, speed_t speed)
 	}
 	else
 	{
-		snprintf(mensaje_error, 75, "Couldn't open port '%s'", serial_str);
+		snprintf(mensaje_error, 75, "Couldn't open port '%s'", 
+                        serial_str);
 		perror(mensaje_error);
 		exit(-1);
 	}
 	set_options (serial_device, serial_str, speed);
-
-	if(unlockpt(serial_device))
+        
+        /*if(unlockpt(serial_device))
 	{
 		snprintf(mensaje_error,
 		         75,
 		         "Couldn't unlock port '%s'",
 		         serial_str);
 		perror(mensaje_error);
-	}
+	}*/
 	return serial_device;
 }
 
+void
+INThandler(int sig)
+{
+     char  c;
+
+     signal(sig, SIG_IGN);
+     printf("Do you really want to quit? [y/n] ");
+     c = getchar();
+     if (c == 'y' || c == 'Y')
+     {
+         fprintf(ifile, "\n");
+         fprintf(ofile, "\n");
+         fclose(ifile);
+         fclose(ofile);
+         exit(EXIT_SUCCESS);
+     }
+     else
+          signal(SIGINT, INThandler);
+     getchar(); // Get new line character
+}
 
 int main(int argc, char **argv)
 {
@@ -214,8 +240,10 @@ int main(int argc, char **argv)
 	char *input_serial_str, *output_serial_str, *ifilename_str, *ofilename_str;
 	unsigned char buf;
 	int iserialfd, oserialfd;
-	FILE *ifile, *ofile;
 	int append;
+        char mensaje_error[75];
+	
+        signal(SIGINT, INThandler);
 
 	ispeed = ospeed = IOSPEED;
 	input_serial_str = INPUT_SERIAL;
@@ -336,7 +364,9 @@ int main(int argc, char **argv)
 		ifile = fopen(ifilename_str, "w+");
 		ofile = fopen(ofilename_str, "w+");
 	}
-	//timestamp!
+	//Informar al usuario cómo terminar el programa
+        printf("To exit press CTRL+C\n");
+        //timestamp!
 	fprintf(ifile, "Timestamp!\n");
 	fprintf(ofile, "Timestamp!\n");
 	while(TRUE)
@@ -355,7 +385,13 @@ int main(int argc, char **argv)
 			//stdout
 			printf("--> %u\n", buf);
 			//escribirlo en el archivo arg3 (archivo de texto)
-			fprintf(ifile, "%u ", buf);
+			if(fprintf(ifile, "%u ", buf) < 0){
+                            snprintf(mensaje_error,
+                             75,
+                             "Couldn't write to file '%s'",
+                             ifilename_str);
+                            perror(mensaje_error);
+                        }
 		}
 		//leer lo que entra por el puerto arg2, entregarlo en el puerto arg1 y
 		//stdout, escribirlo en el archivo arg3 (archivo de texto)
@@ -367,7 +403,13 @@ int main(int argc, char **argv)
 			//stdout
 			printf("%u <--\n", buf);
 			//escribirlo en el archivo arg3 (archivo de texto)
-			fprintf(ofile, "%u ", buf);
+			if(fprintf(ofile, "%u ", buf) < 0){
+                            snprintf(mensaje_error,
+                             75,
+                             "Couldn't write to file '%s'",
+                             ofilename_str);
+                            perror(mensaje_error);
+                        }
 		}
 	}
 	exit(EXIT_SUCCESS);
